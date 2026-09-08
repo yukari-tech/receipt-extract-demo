@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>レシート構造化抽出デモ</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #F1F3F5;
+    --surface: #ffffff;
+    --surface-2: #E7EBEE;
+    --border: #D7DCE0;
+    --text: #1A2128;
+    --text-muted: #5C6670;
+    --accent: #3B5BA9;
+    --accent-soft: #E1E8F5;
+    --shadow: 0 1px 2px rgba(26,33,40,0.05), 0 8px 24px rgba(26,33,40,0.06);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Zen Maru Gothic", "Hiragino Sans", sans-serif;
+    display: flex;
+    justify-content: center;
+    padding: 32px 16px;
+  }
+  .app { width: 100%; max-width: 640px; }
+  .header { margin-bottom: 18px; }
+  .badge {
+    display: inline-block;
+    font-family: "JetBrains Mono", ui-monospace, monospace;
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    color: var(--accent);
+    background: var(--accent-soft);
+    padding: 4px 11px;
+    border-radius: 999px;
+    margin-bottom: 10px;
+  }
+  .header h1 { font-size: 22px; font-weight: 700; margin: 0 0 6px; }
+  .header p { font-size: 13px; color: var(--text-muted); margin: 0; line-height: 1.7; }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    box-shadow: var(--shadow);
+    padding: 22px;
+    margin-top: 18px;
+  }
+
+  .dropzone {
+    border: 2px dashed var(--border);
+    border-radius: 12px;
+    padding: 28px 16px;
+    text-align: center;
+    color: var(--text-muted);
+    font-size: 13px;
+    cursor: pointer;
+    transition: border-color 0.15s, background 0.15s;
+  }
+  .dropzone.drag-over { border-color: var(--accent); background: var(--accent-soft); }
+  .dropzone input { display: none; }
+
+  .preview { display: flex; gap: 16px; align-items: flex-start; margin-top: 16px; }
+  .preview img {
+    max-width: 180px;
+    max-height: 240px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    object-fit: contain;
+  }
+  .preview-meta { font-size: 12.5px; color: var(--text-muted); padding-top: 4px; }
+
+  .samples { margin-top: 14px; font-size: 12px; color: var(--text-muted); }
+  .samples-label { display: block; margin-bottom: 8px; }
+  .samples button {
+    background: var(--surface);
+    color: var(--accent);
+    border: 1px solid var(--border);
+    padding: 6px 13px;
+    font-size: 12px;
+    margin: 0 6px 6px 0;
+    border-radius: 999px;
+    cursor: pointer;
+    font-family: inherit;
+  }
+
+  .actions { margin-top: 18px; display: flex; gap: 10px; align-items: center; }
+  button.primary {
+    padding: 10px 22px;
+    border: none;
+    border-radius: 10px;
+    background: var(--accent);
+    color: white;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    font-family: inherit;
+  }
+  button.primary:disabled { opacity: 0.5; cursor: default; }
+  .status { font-size: 12.5px; color: var(--text-muted); }
+  .status.error { color: #b3423f; }
+
+  .result { margin-top: 22px; }
+  .result-label {
+    font-family: "JetBrains Mono", ui-monospace, monospace;
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    margin-bottom: 10px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--border);
+  }
+  .fields { display: grid; grid-template-columns: 96px 1fr; row-gap: 10px; column-gap: 12px; font-size: 14px; margin-bottom: 16px; }
+  .fields dt { color: var(--text-muted); }
+  .fields dd { margin: 0; font-weight: 500; }
+  table.items { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  table.items th, table.items td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+  table.items th { color: var(--text-muted); font-weight: 500; font-size: 12px; }
+  table.items td.price, table.items th.price { text-align: right; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script crossorigin src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+<script type="text/babel">
+const { useState, useRef } = React;
+
+const SAMPLES = [
+  { label: "サンプル1(スーパー)", path: "/samples/receipt-sample-1.png" },
+  { label: "サンプル2(カフェ)", path: "/samples/receipt-sample-2.png" },
+];
+
+function formatYen(value) {
+  if (value === null || value === undefined) return "-";
+  return "¥" + Number(value).toLocaleString();
+}
+
+function App() {
+  const [file, setFile] = useState(null);
+  const [previewUrl, setPreviewUrl] = useState(null);
+  const [dragOver, setDragOver] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(null);
+  const [receipt, setReceipt] = useState(null);
+  const fileInputRef = useRef(null);
+
+  function selectFile(f) {
+    setFile(f);
+    setReceipt(null);
+    setError(null);
+    setPreviewUrl(URL.createObjectURL(f));
+  }
+
+  function handleDrop(e) {
+    e.preventDefault();
+    setDragOver(false);
+    const f = e.dataTransfer.files?.[0];
+    if (f) selectFile(f);
+  }
+
+  async function loadSample(path) {
+    setError(null);
+    const res = await fetch(path);
+    const blob = await res.blob();
+    const f = new File([blob], path.split("/").pop(), { type: blob.type || "image/png" });
+    selectFile(f);
+  }
+
+  async function extract() {
+    if (!file) return;
+    setLoading(true);
+    setError(null);
+    setReceipt(null);
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const res = await fetch("/api/extract", { method: "POST", body: form });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.detail || "抽出に失敗しました");
+      }
+      setReceipt(data.receipt);
+    } catch (err) {
+      setError(err.message || "通信エラーが発生しました");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <div className="app">
+      <div className="header">
+        <span className="badge">STRUCTURED EXTRACTION DEMO</span>
+        <h1>レシート構造化抽出デモ</h1>
+        <p>レシートや領収書の画像をアップロードすると、Claudeが店舗名・日付・合計金額・明細をJSON形式で抽出します。ツール呼び出し(Function Calling)を使い、必ず決まった形式のデータで返ってくるようにしています。</p>
+      </div>
+
+      <div className="card">
+        <div
+          className={"dropzone" + (dragOver ? " drag-over" : "")}
+          onClick={() => fileInputRef.current?.click()}
+          onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
+          onDragLeave={() => setDragOver(false)}
+          onDrop={handleDrop}
+        >
+          クリックまたはドラッグ&ドロップで画像をアップロード(JPEG / PNG / GIF / WebP)
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/jpeg,image/png,image/gif,image/webp"
+            onChange={(e) => { const f = e.target.files?.[0]; if (f) selectFile(f); }}
+          />
+        </div>
+
+        <div className="samples">
+          <span className="samples-label">サンプル画像で試す:</span>
+          {SAMPLES.map((s) => (
+            <button key={s.path} type="button" onClick={() => loadSample(s.path)}>{s.label}</button>
+          ))}
+        </div>
+
+        {previewUrl && (
+          <div className="preview">
+            <img src={previewUrl} alt="preview" />
+            <div className="preview-meta">{file?.name}</div>
+          </div>
+        )}
+
+        <div className="actions">
+          <button className="primary" onClick={extract} disabled={!file || loading}>
+            {loading ? "抽出中…" : "抽出する"}
+          </button>
+          {error && <span className="status error">{error}</span>}
+        </div>
+
+        {receipt && (
+          <div className="result">
+            <div className="result-label">抽出結果</div>
+            <dl className="fields">
+              <dt>店舗名</dt><dd>{receipt.store_name || "-"}</dd>
+              <dt>日付</dt><dd>{receipt.date || "-"}</dd>
+              <dt>合計金額</dt><dd>{formatYen(receipt.total_amount)}</dd>
+              <dt>消費税</dt><dd>{formatYen(receipt.tax_amount)}</dd>
+              <dt>支払い方法</dt><dd>{receipt.payment_method || "-"}</dd>
+            </dl>
+            {receipt.items && receipt.items.length > 0 && (
+              <table className="items">
+                <thead>
+                  <tr><th>品目</th><th className="price">金額</th></tr>
+                </thead>
+                <tbody>
+                  {receipt.items.map((item, i) => (
+                    <tr key={i}>
+                      <td>{item.name}</td>
+                      <td className="price">{formatYen(item.price)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+</script>
+</body>
+</html>

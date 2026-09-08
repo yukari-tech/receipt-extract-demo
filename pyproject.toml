@@ -1,0 +1,21 @@
+[project]
+name = "receipt-extract-demo"
+version = "0.1.0"
+description = "Claude APIの画像認識+ツール呼び出しでレシートを構造化データに変換するデモ(FastAPI製)"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.30",
+    "anthropic>=0.40",
+    "python-dotenv>=1.0",
+    "pydantic>=2.0",
+    "python-multipart>=0.0.9",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["app"]
